@@ -1,137 +1,1994 @@
-/**
- * BenBa TalentFit - Google Sheets enquiry endpoint
- * 1) Replace SPREADSHEET_ID with the ID from your Google Sheet URL.
- * 2) Deploy as a Web App: Execute as Me; Who has access: Anyone.
- * 3) Paste the deployed /exec URL into index.html.
- */
-const SPREADSHEET_ID = 'PASTE_YOUR_GOOGLE_SHEET_ID_HERE';
-const SHEET_NAME = 'Enquiries';
-const NOTIFY_TO = 'info@bcsltd.in';
-const ALLOWED_SERVICES = [
-  'Technical Recruitment – Standard',
-  'Technical Recruitment – Specialist',
-  'Senior Management Recruitment',
-  'Retained Executive Search',
-  'Technical Hiring Diagnostic',
-  'Talent Intelligence',
-  'Retention Engineering',
-  'Organisational Design',
-  'Fractional CHRO',
-  'Not sure – discuss with BenBa'
-];
-const ALLOWED_INDUSTRIES = [
-  'Automotive & Components',
-  'Engineering & Industrial Manufacturing',
-  'Oilfield Equipment & Energy',
-  'EPC & Project Execution',
-  'Software & AI Talent',
-  'Other'
-];
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#123f9c">
+        <meta name="description" content="BenBa TalentFit helps engineering, manufacturing, automotive, oilfield and EPC businesses make better technical hiring decisions through role calibration, TECH-FIT assessment and AI-assisted talent research.">
+        <meta name="keywords" content="technical recruitment Coimbatore, engineering recruitment Tamil Nadu, manufacturing recruitment India, automotive recruitment, EPC recruitment, oilfield recruitment, technical talent intelligence, retained executive search, Fractional CHRO">
+        <meta name="author" content="BenBa Consultancy Services Private Limited">
+        <meta property="og:type" content="website">
+        <meta property="og:title" content="BenBa TalentFit | Engineering Talent. Intelligent Hiring. Organisational Excellence.">
+        <meta property="og:description" content="Founder-led technical recruitment and strategic HR advisory for engineering, manufacturing, energy and EPC businesses.">
+        <meta property="og:url" content="https://www.bcsltd.in/">
+        <meta property="og:image" content="https://www.bcsltd.in/assets/benba-logo.webp">
+        <link rel="canonical" href="https://www.bcsltd.in/">
+        <title>BenBa TalentFit | Technical Talent Intelligence & Strategic HR Advisory</title>
+        <style>
+            :root {
+                --navy: #102a59;
+                --blue: #1749b5;
+                --blue2: #2563eb;
+                --blue-pale: #edf4ff;
+                --cyan: #18a9d6;
+                --ink: #17243b;
+                --muted: #63728a;
+                --line: #e3eaf4;
+                --paper: #fff;
+                --soft: #f6f9fd;
+                --green: #16875d;
+                --shadow: 0 18px 50px rgba(20,48,97,.09);
+                --radius: 20px;
+                --max: 1160px
+            }
 
-function doGet() {
-  return HtmlService.createHtmlOutput('BenBa TalentFit enquiry endpoint is active. Submit the website form to create an enquiry.');
-}
+            * {
+                box-sizing: border-box
+            }
 
-function doPost(e) {
-  let result;
-  try {
-    const p = (e && e.parameter) ? e.parameter : {};
-    // Honeypot: act as accepted but do not store obvious bot submissions.
-    if (String(p.website || '').trim() !== '') {
-      result = {type:'BENBA_FORM_RESULT', ok:true};
-      return response_(result);
-    }
+            html {
+                scroll-behavior: smooth;
+                scroll-padding-top: 92px
+            }
 
-    const data = {
-      fullName: clean_(p.fullName, 100),
-      workEmail: clean_(p.workEmail, 150).toLowerCase(),
-      companyName: clean_(p.companyName, 150),
-      designation: clean_(p.designation, 100),
-      phone: clean_(p.phone, 25),
-      industry: clean_(p.industry, 100),
-      service: clean_(p.service, 120),
-      requirementSummary: clean_(p.requirementSummary, 4000)
-    };
+            body {
+                margin: 0;
+                background: var(--paper);
+                color: var(--ink);
+                font-family: Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+                line-height: 1.62
+            }
 
-    const missing = Object.keys(data).filter(k => !data[k]);
-    if (missing.length) throw new Error('Please complete all required fields.');
-    if (String(p.consent || '') !== 'yes') throw new Error('Please confirm the enquiry data-use consent.');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.workEmail)) throw new Error('Please enter a valid work email address.');
-    if (!/^[+0-9() .-]{8,25}$/.test(data.phone)) throw new Error('Please enter a valid phone / WhatsApp number.');
-    if (ALLOWED_SERVICES.indexOf(data.service) === -1) throw new Error('Please select a valid service.');
-    if (ALLOWED_INDUSTRIES.indexOf(data.industry) === -1) throw new Error('Please select a valid industry.');
+            a {
+                color: inherit;
+                text-decoration: none
+            }
 
-    // Basic duplicate burst control. This is a low-friction spam measure, not full bot protection.
-    const fingerprint = Utilities.base64EncodeWebSafe(Utilities.computeDigest(
-      Utilities.DigestAlgorithm.SHA_256, data.workEmail + '|' + data.phone
-    )).replace(/[^a-zA-Z0-9]/g, '').slice(0, 40);
-    const cache = CacheService.getScriptCache();
-    if (cache.get('lead_' + fingerprint)) throw new Error('A recent enquiry from these details was received. Please wait a moment before trying again.');
+            img {
+                max-width: 100%;
+                display: block
+            }
 
-    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-    let sheet = ss.getSheetByName(SHEET_NAME);
-    if (!sheet) sheet = ss.insertSheet(SHEET_NAME);
-    if (sheet.getLastRow() === 0) {
-      sheet.appendRow(['Timestamp (Asia/Kolkata)','Full Name','Work Email','Company Name','Designation','Phone / WhatsApp','Industry','Service Required','Requirement Summary','Consent','Source']);
-      sheet.setFrozenRows(1);
-    }
+            button,input,select,textarea {
+                font: inherit
+            }
 
-    const lock = LockService.getScriptLock();
-    lock.waitLock(10000);
-    try {
-      sheet.appendRow([
-        new Date(), safeCell_(data.fullName), safeCell_(data.workEmail), safeCell_(data.companyName),
-        safeCell_(data.designation), safeCell_(data.phone), safeCell_(data.industry), safeCell_(data.service),
-        safeCell_(data.requirementSummary), 'Yes', 'Website - BenBa TalentFit'
-      ]);
-    } finally {
-      lock.releaseLock();
-    }
-    cache.put('lead_' + fingerprint, '1', 45);
+            .container {
+                width: min(var(--max),calc(100% - 40px));
+                margin-inline:auto}
 
-    let notificationSent = false;
-    try {
-      const subject = 'New BenBa website enquiry - ' + data.companyName;
-      const body = [
-        'A new enquiry has been received from the BenBa TalentFit website.', '',
-        'Full Name: ' + data.fullName,
-        'Work Email: ' + data.workEmail,
-        'Company: ' + data.companyName,
-        'Designation: ' + data.designation,
-        'Phone / WhatsApp: ' + data.phone,
-        'Industry: ' + data.industry,
-        'Service Required: ' + data.service,
-        '', 'Requirement Summary:', data.requirementSummary,
-        '', 'Please open the connected Google Sheet to review and update the lead status.'
-      ].join('\n');
-      MailApp.sendEmail({to: NOTIFY_TO, subject: subject, body: body, replyTo: data.workEmail, name: 'BenBa TalentFit Website'});
-      notificationSent = true;
-    } catch (mailError) {
-      console.error('Enquiry saved but notification email failed: ' + mailError.message);
-    }
+            .skip {
+                position: absolute;
+                left: -9999px;
+                top: 8px;
+                background: #fff;
+                padding: 10px 14px;
+                z-index: 9999
+            }
 
-    result = {type:'BENBA_FORM_RESULT', ok:true, notificationSent:notificationSent};
-  } catch (err) {
-    console.error(err && err.stack ? err.stack : err);
-    result = {type:'BENBA_FORM_RESULT', ok:false, message:(err && err.message) ? err.message : 'Unable to record your enquiry. Please contact info@bcsltd.in.'};
-  }
-  return response_(result);
-}
+            .skip:focus {
+                left: 10px
+            }
 
-function response_(payload) {
-  const json = JSON.stringify(payload).replace(/</g, '\\u003c');
-  const html = '<!doctype html><html><head><meta charset="utf-8"></head><body><script>' +
-    'window.parent.postMessage(' + json + ', "*");' +
-    '</script></body></html>';
-  return HtmlService.createHtmlOutput(html).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-}
+            .topbar {
+                background: #0e2856;
+                color: #e5efff;
+                font-size: 12px
+            }
 
-function clean_(value, maxLength) {
-  return String(value == null ? '' : value).replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, maxLength);
-}
+            .topbar-inner {
+                display: flex;
+                justify-content: space-between;
+                gap: 16px;
+                padding: 8px 0;
+                flex-wrap: wrap
+            }
 
-// Prevent spreadsheet formula execution when a user enters text beginning with =, +, - or @.
-function safeCell_(value) {
-  const s = String(value == null ? '' : value);
-  return /^[=+\-@]/.test(s) ? "'" + s : s;
-}
+            .topbar a {
+                color: #fff
+            }
+
+            .nav-wrap {
+                position: sticky;
+                top: 0;
+                z-index: 1000;
+                background: rgba(255,255,255,.94);
+                backdrop-filter: blur(14px);
+                border-bottom: 1px solid rgba(219,228,241,.9)
+            }
+
+            .nav {
+                min-height: 80px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 22px
+            }
+
+            .brand {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                min-width: 220px
+            }
+
+            .brand img {
+                width: 62px;
+                height: 55px;
+                object-fit: contain;
+                border-radius: 9px
+            }
+
+            .brand-copy {
+                display: flex;
+                flex-direction: column;
+                line-height: 1.12
+            }
+
+            .brand-copy strong {
+                font-size: 17px;
+                letter-spacing: -.03em;
+                color: var(--blue);
+                font-weight: 850
+            }
+
+            .brand-copy span {
+                font-size: 10px;
+                color: #52617a;
+                font-weight: 700;
+                letter-spacing: .12em;
+                text-transform: uppercase;
+                margin-top: 5px
+            }
+
+            .nav-links {
+                display: flex;
+                align-items: center;
+                gap: 25px;
+                color: #34445f;
+                font-size: 13px;
+                font-weight: 700
+            }
+
+            .nav-links a:hover {
+                color: var(--blue)
+            }
+
+            .nav-cta {
+                white-space: nowrap
+            }
+
+            .menu-btn {
+                display: none;
+                border: 1px solid var(--line);
+                background: #fff;
+                border-radius: 12px;
+                width: 44px;
+                height: 42px;
+                color: var(--navy);
+                font-size: 22px
+            }
+
+            .btn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 9px;
+                border: 1px solid transparent;
+                border-radius: 12px;
+                padding: 13px 19px;
+                font-weight: 800;
+                font-size: 14px;
+                cursor: pointer;
+                transition: .2s ease
+            }
+
+            .btn-primary {
+                background: linear-gradient(135deg,var(--blue),#2368dc);
+                color: #fff;
+                box-shadow: 0 9px 22px rgba(37,99,235,.19)
+            }
+
+            .btn-primary:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 13px 26px rgba(37,99,235,.25)
+            }
+
+            .btn-outline {
+                border-color: #cbd8ec;
+                color: var(--navy);
+                background: #fff
+            }
+
+            .btn-outline:hover {
+                border-color: var(--blue);
+                background: var(--blue-pale)
+            }
+
+            .btn-white {
+                background: #fff;
+                color: var(--blue);
+                border-color: #fff
+            }
+
+            .btn-white:hover {
+                transform: translateY(-2px)
+            }
+
+            .eyebrow {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                color: var(--blue);
+                text-transform: uppercase;
+                font-size: 11px;
+                font-weight: 900;
+                letter-spacing: .15em
+            }
+
+            .eyebrow:before {
+                content: "";
+                width: 22px;
+                height: 2px;
+                background: linear-gradient(90deg,#2463eb,#11a9cf);
+                border-radius: 10px
+            }
+
+            h1,h2,h3,h4,p {
+                margin-top: 0
+            }
+
+            h1 {
+                font-size: clamp(39px,5.3vw,66px);
+                line-height: 1.04;
+                letter-spacing: -.055em;
+                color: var(--navy);
+                margin: 17px 0 20px
+            }
+
+            h2 {
+                font-size: clamp(29px,3.5vw,43px);
+                line-height: 1.13;
+                letter-spacing: -.045em;
+                color: var(--navy);
+                margin: 12px 0 16px
+            }
+
+            h3 {
+                font-size: 19px;
+                line-height: 1.25;
+                color: var(--navy);
+                letter-spacing: -.02em;
+                margin-bottom: 10px
+            }
+
+            p {
+                color: var(--muted);
+                margin-bottom: 15px
+            }
+
+            .hero {
+                position: relative;
+                overflow: hidden;
+                padding: 82px 0 72px;
+                background: radial-gradient(circle at 80% 8%,rgba(59,130,246,.12),transparent 28%),linear-gradient(180deg,#f8fbff 0%,#fff 100%)
+            }
+
+            .hero:after {
+                content: "";
+                position: absolute;
+                right: -160px;
+                bottom: -300px;
+                width: 620px;
+                height: 620px;
+                border-radius: 50%;
+                border: 1px solid #d9e7ff;
+                box-shadow: 0 0 0 40px rgba(219,234,254,.22),0 0 0 80px rgba(219,234,254,.14);
+                pointer-events: none
+            }
+
+            .hero-grid {
+                display: grid;
+                grid-template-columns: 1.08fr .92fr;
+                gap: 54px;
+                align-items: center;
+                position: relative;
+                z-index: 1
+            }
+
+            .hero h1 .accent {
+                color: var(--blue)
+            }
+
+            .hero-lede {
+                font-size: 18px;
+                max-width: 650px;
+                color: #53647d;
+                line-height: 1.7
+            }
+
+            .hero-actions {
+                display: flex;
+                gap: 12px;
+                flex-wrap: wrap;
+                margin: 27px 0 25px
+            }
+
+            .proofline {
+                display: flex;
+                gap: 18px;
+                flex-wrap: wrap;
+                font-size: 12px;
+                font-weight: 750;
+                color: #51627c
+            }
+
+            .proofline span {
+                display: inline-flex;
+                gap: 7px;
+                align-items: center
+            }
+
+            .check {
+                color: var(--green);
+                font-weight: 900
+            }
+
+            .hero-card {
+                background: #fff;
+                border: 1px solid #dce7f7;
+                border-radius: 25px;
+                padding: 26px;
+                box-shadow: var(--shadow);
+                position: relative
+            }
+
+            .hero-card:before {
+                content: "";
+                position: absolute;
+                left: 22px;
+                right: 22px;
+                top: 0;
+                height: 4px;
+                border-radius: 0 0 8px 8px;
+                background: linear-gradient(90deg,#1d4ed8,#06b6d4,#35b779,#f7b43c,#d9468c)
+            }
+
+            .card-kicker {
+                font-size: 11px;
+                color: #72829a;
+                text-transform: uppercase;
+                font-weight: 850;
+                letter-spacing: .13em
+            }
+
+            .candidate-head {
+                display: flex;
+                justify-content: space-between;
+                align-items: start;
+                gap: 10px;
+                margin: 8px 0 17px
+            }
+
+            .candidate-head h3 {
+                margin: 0;
+                font-size: 22px
+            }
+
+            .pill {
+                padding: 6px 9px;
+                border-radius: 99px;
+                background: #eaf8f2;
+                color: #14764f;
+                font-size: 10px;
+                font-weight: 850;
+                white-space: nowrap
+            }
+
+            .score-row {
+                display: grid;
+                grid-template-columns: 1fr 48px;
+                gap: 12px;
+                align-items: center;
+                margin: 15px 0
+            }
+
+            .score-row strong {
+                font-size: 12px;
+                color: #2f405a
+            }
+
+            .score-row small {
+                display: block;
+                color: #7b889a;
+                font-size: 11px
+            }
+
+            .score {
+                font-size: 13px;
+                color: var(--blue);
+                font-weight: 900;
+                text-align: right
+            }
+
+            .bar {
+                height: 6px;
+                background: #edf1f7;
+                border-radius: 99px;
+                margin-top: 7px;
+                overflow: hidden
+            }
+
+            .bar i {
+                display: block;
+                height: 100%;
+                background: linear-gradient(90deg,#1d4ed8,#27a4d7);
+                border-radius: 99px
+            }
+
+            .card-foot {
+                border-top: 1px solid var(--line);
+                padding-top: 14px;
+                margin-top: 15px;
+                color: #718098;
+                font-size: 11px;
+                display: flex;
+                justify-content: space-between;
+                gap: 10px
+            }
+
+            .trust-strip {
+                padding: 20px 0;
+                border-top: 1px solid #edf1f7;
+                border-bottom: 1px solid #edf1f7;
+                background: #fff
+            }
+
+            .trust-grid {
+                display: grid;
+                grid-template-columns: repeat(4,1fr);
+                gap: 18px
+            }
+
+            .trust-item strong {
+                display: block;
+                font-size: 17px;
+                color: var(--navy)
+            }
+
+            .trust-item span {
+                font-size: 11px;
+                color: #718099
+            }
+
+            .section {
+                padding: 86px 0
+            }
+
+            .section-soft {
+                background: var(--soft)
+            }
+
+            .section-blue {
+                background: linear-gradient(130deg,#102b60,#1749b5);
+                color: #fff
+            }
+
+            .section-blue h2,.section-blue h3,.section-blue p {
+                color: #fff
+            }
+
+            .section-heading {
+                max-width: 760px;
+                text-align: center;
+                margin: 0 auto 43px
+            }
+
+            .section-heading p {
+                max-width: 680px;
+                margin: 0 auto
+            }
+
+            .section-heading .eyebrow {
+                justify-content: center
+            }
+
+            .grid-2 {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 28px
+            }
+
+            .grid-3 {
+                display: grid;
+                grid-template-columns: repeat(3,1fr);
+                gap: 18px
+            }
+
+            .panel {
+                border: 1px solid var(--line);
+                background: #fff;
+                border-radius: var(--radius);
+                padding: 25px;
+                box-shadow: 0 8px 26px rgba(20,48,97,.035)
+            }
+
+            .compare {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 18px
+            }
+
+            .compare .panel {
+                height: 100%
+            }
+
+            .compare .legacy {
+                background: #fbfcfe
+            }
+
+            .compare .benba {
+                border-color: #bcd2f7;
+                box-shadow: 0 14px 35px rgba(37,99,235,.08)
+            }
+
+            .list {
+                padding: 0;
+                margin: 17px 0 0;
+                list-style: none
+            }
+
+            .list li {
+                position: relative;
+                padding: 0 0 12px 25px;
+                color: #52627a;
+                font-size: 14px
+            }
+
+            .list li:before {
+                content: "✓";
+                position: absolute;
+                left: 0;
+                top: 0;
+                color: var(--green);
+                font-weight: 900
+            }
+
+            .iconbox {
+                width: 45px;
+                height: 45px;
+                display: grid;
+                place-items: center;
+                border-radius: 13px;
+                background: var(--blue-pale);
+                color: var(--blue);
+                font-weight: 900;
+                font-size: 20px;
+                margin-bottom: 17px
+            }
+
+            .service-card {
+                display: flex;
+                flex-direction: column;
+                min-height: 260px
+            }
+
+            .service-card p {
+                font-size: 13px
+            }
+
+            .service-card .small-link {
+                margin-top: auto;
+                padding-top: 12px;
+                color: var(--blue);
+                font-size: 12px;
+                font-weight: 850
+            }
+
+            .industry-list {
+                display: grid;
+                grid-template-columns: repeat(5,1fr);
+                gap: 12px
+            }
+
+            .industry {
+                padding: 20px 16px;
+                border: 1px solid var(--line);
+                border-radius: 16px;
+                background: #fff;
+                min-height: 158px
+            }
+
+            .industry b {
+                display: block;
+                color: var(--navy);
+                font-size: 14px;
+                line-height: 1.3;
+                margin-bottom: 9px
+            }
+
+            .industry span {
+                display: block;
+                color: #718099;
+                font-size: 11px;
+                line-height: 1.5
+            }
+
+            .tech-grid {
+                display: grid;
+                grid-template-columns: repeat(4,1fr);
+                gap: 13px
+            }
+
+            .tech-item {
+                padding: 20px;
+                border-radius: 16px;
+                border: 1px solid #dce8fb;
+                background: #fff
+            }
+
+            .tech-letter {
+                font-size: 27px;
+                color: var(--blue);
+                font-weight: 950;
+                line-height: 1;
+                margin-bottom: 10px
+            }
+
+            .tech-item strong {
+                display: block;
+                color: var(--navy);
+                font-size: 13px;
+                margin-bottom: 6px
+            }
+
+            .tech-item p {
+                font-size: 11px;
+                margin: 0
+            }
+
+            .tech-note {
+                margin-top: 19px;
+                font-size: 12px;
+                color: #718099
+            }
+
+            .steps {
+                display: grid;
+                grid-template-columns: repeat(4,1fr);
+                gap: 15px
+            }
+
+            .step {
+                background: #fff;
+                border: 1px solid var(--line);
+                border-radius: 16px;
+                padding: 20px
+            }
+
+            .step-no {
+                width: 30px;
+                height: 30px;
+                border-radius: 9px;
+                background: var(--blue-pale);
+                color: var(--blue);
+                font-weight: 900;
+                display: grid;
+                place-items: center;
+                font-size: 12px;
+                margin-bottom: 14px
+            }
+
+            .step h3 {
+                font-size: 15px
+            }
+
+            .step p {
+                font-size: 12px;
+                margin: 0
+            }
+
+            .founder-box {
+                display: grid;
+                grid-template-columns: .75fr 1.25fr;
+                gap: 32px;
+                align-items: center
+            }
+
+            .founder-mark {
+                min-height: 280px;
+                background: linear-gradient(150deg,#eaf2ff,#f8fbff);
+                border-radius: 23px;
+                border: 1px solid #dae7fb;
+                display: grid;
+                place-items: center;
+                padding: 25px
+            }
+
+            .founder-mark img {
+                width: min(250px,90%);
+                mix-blend-mode: multiply
+            }
+
+            .founder-copy p {
+                font-size: 15px
+            }
+
+            .cta-band {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 28px;
+                padding: 35px 38px;
+                border-radius: 24px;
+                background: linear-gradient(120deg,#12377f,#1e58c4);
+                color: #fff
+            }
+
+            .cta-band h2 {
+                font-size: clamp(25px,3vw,34px);
+                color: #fff;
+                margin: 0 0 8px
+            }
+
+            .cta-band p {
+                color: #dbe8ff;
+                margin: 0;
+                max-width: 650px
+            }
+
+            .faq {
+                max-width: 900px;
+                margin: auto
+            }
+
+            .faq details {
+                border: 1px solid var(--line);
+                background: #fff;
+                border-radius: 14px;
+                margin: 10px 0;
+                padding: 0 19px
+            }
+
+            .faq summary {
+                cursor: pointer;
+                list-style: none;
+                padding: 18px 34px 18px 0;
+                font-weight: 800;
+                color: var(--navy);
+                font-size: 14px;
+                position: relative
+            }
+
+            .faq summary::-webkit-details-marker {
+                display: none
+            }
+
+            .faq summary:after {
+                content: "+";
+                position: absolute;
+                right: 0;
+                top: 13px;
+                color: var(--blue);
+                font-size: 24px
+            }
+
+            .faq details[open] summary:after {
+                content: "−"
+            }
+
+            .faq details p {
+                font-size: 13px;
+                padding: 0 0 17px;
+                margin: 0
+            }
+
+            .contact-grid {
+                display: grid;
+                grid-template-columns: .82fr 1.18fr;
+                gap: 28px;
+                align-items: start
+            }
+
+            .contact-panel {
+                background: #102b60;
+                color: #fff;
+                border-radius: 22px;
+                padding: 29px
+            }
+
+            .contact-panel h3,.contact-panel p {
+                color: #fff
+            }
+
+            .contact-panel p {
+                color: #d4e2fa;
+                font-size: 13px
+            }
+
+            .contact-item {
+                display: flex;
+                gap: 12px;
+                margin: 20px 0;
+                color: #e8f0ff;
+                font-size: 13px
+            }
+
+            .contact-item b {
+                display: block;
+                font-size: 10px;
+                text-transform: uppercase;
+                letter-spacing: .1em;
+                color: #a9c4f3;
+                margin-bottom: 3px
+            }
+
+            .form-panel {
+                border: 1px solid var(--line);
+                border-radius: 22px;
+                padding: 28px;
+                background: #fff;
+                box-shadow: var(--shadow)
+            }
+
+            .form-grid {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 15px
+            }
+
+            .field {
+                display: flex;
+                flex-direction: column;
+                gap: 6px
+            }
+
+            .field.full {
+                grid-column: 1/-1
+            }
+
+            .field label {
+                font-size: 12px;
+                font-weight: 800;
+                color: #34445e
+            }
+
+            .field input,.field select,.field textarea {
+                width: 100%;
+                border: 1px solid #d8e1ee;
+                border-radius: 10px;
+                padding: 12px 13px;
+                background: #fff;
+                color: var(--ink);
+                outline: none;
+                font-size: 13px
+            }
+
+            .field input:focus,.field select:focus,.field textarea:focus {
+                border-color: #6a99ed;
+                box-shadow: 0 0 0 3px #eaf2ff
+            }
+
+            .field textarea {
+                min-height: 115px;
+                resize: vertical
+            }
+
+            .consent {
+                display: flex;
+                gap: 9px;
+                align-items: flex-start;
+                color: #64728a;
+                font-size: 11px;
+                margin: 15px 0
+            }
+
+            .consent input {
+                margin-top: 3px
+            }
+
+            .form-status {
+                font-size: 12px;
+                margin: 12px 0 0;
+                min-height: 19px
+            }
+
+            .honeypot {
+                position: absolute;
+                left: -10000px;
+                width: 1px;
+                height: 1px;
+                overflow: hidden
+            }
+
+            .fineprint {
+                font-size: 10px;
+                color: #8692a4;
+                margin-top: 12px
+            }
+
+            .footer {
+                background: #0b1f45;
+                color: #dce7fa;
+                padding: 54px 0 20px
+            }
+
+            .footer-grid {
+                display: grid;
+                grid-template-columns: 1.3fr .7fr 1fr;
+                gap: 35px
+            }
+
+            .footer h3 {
+                color: #fff;
+                font-size: 14px
+            }
+
+            .footer p,.footer a {
+                color: #b6c7e3;
+                font-size: 12px
+            }
+
+            .footer a:hover {
+                color: #fff
+            }
+
+            .footer-links {
+                display: grid;
+                gap: 8px
+            }
+
+            .legal {
+                border-top: 1px solid rgba(255,255,255,.14);
+                margin-top: 30px;
+                padding-top: 17px;
+                display: flex;
+                justify-content: space-between;
+                gap: 18px;
+                flex-wrap: wrap;
+                color: #9fb3d4;
+                font-size: 10px
+            }
+
+            .trust-note {
+                font-size: 10px;
+                color: #9fb3d4;
+                max-width: 780px;
+                margin-top: 16px
+            }
+
+            .whatsapp {
+                position: fixed;
+                right: 22px;
+                bottom: 22px;
+                z-index: 900;
+                display: flex;
+                align-items: center;
+                gap: 9px;
+                padding: 13px 17px;
+                border-radius: 99px;
+                background: #168b5b;
+                color: #fff;
+                font-size: 13px;
+                font-weight: 850;
+                box-shadow: 0 12px 28px rgba(22,139,91,.28)
+            }
+
+            .whatsapp:hover {
+                background: #0e754b;
+                transform: translateY(-2px)
+            }
+
+            .wa-icon {
+                width: 21px;
+                height: 21px;
+                display: inline-block
+            }
+
+            .mobile-cta {
+                display: none
+            }
+
+            @media(max-width: 980px) {
+                .nav-links {
+                    gap:14px
+                }
+
+                .nav-links a {
+                    font-size: 12px
+                }
+
+                .hero-grid {
+                    gap: 28px
+                }
+
+                .industry-list {
+                    grid-template-columns: repeat(3,1fr)
+                }
+
+                .tech-grid {
+                    grid-template-columns: repeat(2,1fr)
+                }
+
+                .steps {
+                    grid-template-columns: repeat(2,1fr)
+                }
+            }
+
+            @media(max-width: 760px) {
+                .container {
+                    width:min(var(--max),calc(100% - 30px))
+                }
+
+                .topbar-inner {
+                    justify-content: center;
+                    text-align: center
+                }
+
+                .nav {
+                    min-height: 70px
+                }
+
+                .brand {
+                    min-width: 0
+                }
+
+                .brand img {
+                    width: 53px;
+                    height: 48px
+                }
+
+                .brand-copy strong {
+                    font-size: 15px
+                }
+
+                .menu-btn {
+                    display: block
+                }
+
+                .nav-cta {
+                    display: none
+                }
+
+                .nav-links {
+                    display: none;
+                    position: absolute;
+                    left: 15px;
+                    right: 15px;
+                    top: 69px;
+                    background: #fff;
+                    padding: 17px;
+                    border: 1px solid var(--line);
+                    border-radius: 15px;
+                    box-shadow: var(--shadow);
+                    flex-direction: column;
+                    align-items: stretch;
+                    gap: 0
+                }
+
+                .nav-links.open {
+                    display: flex
+                }
+
+                .nav-links a {
+                    padding: 11px 5px;
+                    border-bottom: 1px solid #edf1f7;
+                    font-size: 14px
+                }
+
+                .nav-links a:last-child {
+                    border: 0
+                }
+
+                .hero {
+                    padding: 55px 0 48px
+                }
+
+                .hero-grid {
+                    grid-template-columns: 1fr;
+                    gap: 29px
+                }
+
+                .hero h1 {
+                    font-size: 43px
+                }
+
+                .hero-lede {
+                    font-size: 16px
+                }
+
+                .hero-card {
+                    padding: 22px
+                }
+
+                .trust-grid {
+                    grid-template-columns: 1fr 1fr;
+                    gap: 15px
+                }
+
+                .section {
+                    padding: 64px 0
+                }
+
+                .grid-2,.compare,.contact-grid,.founder-box {
+                    grid-template-columns: 1fr
+                }
+
+                .grid-3 {
+                    grid-template-columns: 1fr 1fr
+                }
+
+                .industry-list {
+                    grid-template-columns: 1fr 1fr
+                }
+
+                .steps {
+                    grid-template-columns: 1fr 1fr
+                }
+
+                .cta-band {
+                    display: block;
+                    padding: 27px
+                }
+
+                .cta-band .btn {
+                    margin-top: 20px
+                }
+
+                .footer-grid {
+                    grid-template-columns: 1fr 1fr
+                }
+
+                .footer-grid>div:first-child {
+                    grid-column: 1/-1
+                }
+
+                .form-panel {
+                    padding: 21px
+                }
+
+                .whatsapp {
+                    right: 13px;
+                    bottom: 14px;
+                    padding: 11px 13px
+                }
+
+                .whatsapp .wa-text {
+                    display: none
+                }
+
+                .mobile-cta {
+                    display: flex;
+                    position: fixed;
+                    left: 12px;
+                    right: 74px;
+                    bottom: 14px;
+                    z-index: 850
+                }
+
+                .mobile-cta .btn {
+                    width: 100%;
+                    padding: 12px;
+                    font-size: 12px
+                }
+            }
+
+            @media(max-width: 460px) {
+                .grid-3 {
+                    grid-template-columns:1fr
+                }
+
+                .industry-list {
+                    grid-template-columns: 1fr 1fr
+                }
+
+                .steps {
+                    grid-template-columns: 1fr
+                }
+
+                .form-grid {
+                    grid-template-columns: 1fr
+                }
+
+                .field.full {
+                    grid-column: auto
+                }
+
+                .proofline {
+                    gap: 10px
+                }
+
+                .proofline span {
+                    font-size: 11px
+                }
+
+                .footer-grid {
+                    grid-template-columns: 1fr
+                }
+
+                .footer-grid>div:first-child {
+                    grid-column: auto
+                }
+            }
+
+            @media(prefers-reduced-motion:reduce) {
+                html {
+                    scroll-behavior: auto
+                }
+
+                *,*:before,*:after {
+                    transition: none!important;
+                    animation: none!important
+                }
+            }
+        </style>
+        <script type="application/ld+json">
+            {
+                "@context": "https://schema.org",
+                "@type": "ProfessionalService",
+                "name": "BenBa Consultancy Services Private Limited",
+                "alternateName": "BenBa TalentFit",
+                "url": "https://www.bcsltd.in/",
+                "email": "info@bcsltd.in",
+                "telephone": "+91 90421 22970",
+                "address": {
+                    "@type": "PostalAddress",
+                    "streetAddress": "1st Floor, Shop No. 6A/9, VIP Nagar, CBE Main Rd, Mettupalayam",
+                    "addressLocality": "Coimbatore",
+                    "postalCode": "641301",
+                    "addressRegion": "Tamil Nadu",
+                    "addressCountry": "IN"
+                },
+                "areaServed": [
+                    "Tamil Nadu",
+                    "India"
+                ],
+                "serviceType": [
+                    "Technical Recruitment",
+                    "Retained Executive Search",
+                    "Talent Intelligence",
+                    "Retention Engineering",
+                    "Organisational Design",
+                    "Fractional CHRO"
+                ]
+            }</script>
+    </head>
+    <body>
+        <a class="skip" href="#main">Skip to content</a>
+        <div class="topbar">
+            <div class="container topbar-inner">
+                <span>Technical Talent Intelligence &amp; Strategic HR Advisory</span>
+                <span>
+                    <a href="mailto:info@bcsltd.in">info@bcsltd.in</a> &nbsp;· &nbsp;<a href="tel:+919042122970">+91 90421 22970</a>
+                </span>
+            </div>
+        </div>
+        <div class="nav-wrap">
+            <nav class="container nav" aria-label="Main navigation">
+                <a class="brand" href="#home" aria-label="BenBa TalentFit home">
+                    <img src="assets/benba-logo.webp" alt="BenBa logo">
+                    <span class="brand-copy">
+                        <strong>BenBa TalentFit</strong>
+                        <span>Technical Talent &amp; HR Advisory</span>
+                    </span>
+                </a>
+                <button class="menu-btn" id="menuBtn" type="button" aria-label="Open navigation" aria-expanded="false">☰</button>
+                <div class="nav-links" id="navLinks">
+                    <a href="#home">Home</a>
+                    <a href="#about">About</a>
+                    <a href="#services">Services</a>
+                    <a href="#industries">Industries</a>
+                    <a href="#method">TECH-FIT</a>
+                    <a href="#faq">FAQ</a>
+                    <a href="#contact">Contact</a>
+                </div>
+                <a class="btn btn-primary nav-cta" href="#contact">
+                    Discuss a Hiring Need <span>→</span>
+                </a>
+            </nav>
+        </div>
+        <main id="main">
+            <section class="hero" id="home">
+                <div class="container hero-grid">
+                    <div>
+                        <span class="eyebrow">For engineering-led businesses</span>
+                        <h1>
+                            Engineering talent.<br>
+                            <span class="accent">Intelligent hiring.</span>
+                            <br>Stronger teams.
+                        </h1>
+                        <p class="hero-lede">A difficult technical vacancy is rarely solved by sending more CVs. BenBa starts by understanding the work, calibrating the role and assessing candidates against the capabilities your operation actually needs.</p>
+                        <p class="hero-lede" style="font-size:14px;margin-top:-4px">Founder-led technical recruitment and strategic HR advisory for manufacturing, automotive, energy, EPC and selected technology businesses.</p>
+                        <div class="hero-actions">
+                            <a class="btn btn-primary" href="#contact">
+                                Book a 20-Minute Discovery Call <span>→</span>
+                            </a>
+                            <a class="btn btn-outline" href="#services">Explore Our Services</a>
+                        </div>
+                        <div class="proofline">
+                            <span>
+                                <b class="check">✓</b> 24+ years founder-reported technical leadership experience
+                            </span>
+                            <span>
+                                <b class="check">✓</b> No bulk CV forwarding
+                            </span>
+                            <span>
+                                <b class="check">✓</b> Human technical validation
+                            </span>
+                        </div>
+                    </div>
+                    <div class="hero-card" aria-label="Illustrative BenBa candidate assessment">
+                        <div class="card-kicker">How we assess fit</div>
+                        <div class="candidate-head">
+                            <h3>Technical role-fit summary</h3>
+                            <span class="pill">Illustrative format</span>
+                        </div>
+                        <div class="score-row">
+                            <div>
+                                <strong>Technical knowledge</strong>
+                                <small>Processes, equipment, tools and standards</small>
+                                <div class="bar">
+                                    <i style="width:88%"></i>
+                                </div>
+                            </div>
+                            <div class="score">Evidence</div>
+                        </div>
+                        <div class="score-row">
+                            <div>
+                                <strong>Relevant experience</strong>
+                                <small>Product, plant and project exposure</small>
+                                <div class="bar">
+                                    <i style="width:76%"></i>
+                                </div>
+                            </div>
+                            <div class="score">Reviewed</div>
+                        </div>
+                        <div class="score-row">
+                            <div>
+                                <strong>Functional fit</strong>
+                                <small>Responsibilities and decision rights</small>
+                                <div class="bar">
+                                    <i style="width:82%"></i>
+                                </div>
+                            </div>
+                            <div class="score">Mapped</div>
+                        </div>
+                        <div class="score-row">
+                            <div>
+                                <strong>Track record</strong>
+                                <small>Achievements, claims and validation points</small>
+                                <div class="bar">
+                                    <i style="width:72%"></i>
+                                </div>
+                            </div>
+                            <div class="score">Checked</div>
+                        </div>
+                        <div class="card-foot">
+                            <span>Evidence first. Human review throughout.</span>
+                            <span>TECH-FIT™</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <section class="trust-strip" aria-label="BenBa operating principles">
+                <div class="container trust-grid">
+                    <div class="trust-item">
+                        <strong>24+ years</strong>
+                        <span>Founder-reported technical leadership experience</span>
+                    </div>
+                    <div class="trust-item">
+                        <strong>Role-calibrated</strong>
+                        <span>Must-have criteria agreed before sourcing</span>
+                    </div>
+                    <div class="trust-item">
+                        <strong>Evidence-backed</strong>
+                        <span>Skills, experience, gaps and questions recorded</span>
+                    </div>
+                    <div class="trust-item">
+                        <strong>30 / 60 / 90 days</strong>
+                        <span>Agreed post-joining follow-up checkpoints</span>
+                    </div>
+                </div>
+            </section>
+            <section class="section" id="about">
+                <div class="container">
+                    <div class="section-heading">
+                        <span class="eyebrow">About BenBa</span>
+                        <h2>Understand the work before searching for the person.</h2>
+                        <p>BenBa Consultancy Services Private Limited works with engineering-led businesses to make better technical hiring decisions and build stronger people practices.</p>
+                    </div>
+                    <div class="founder-box">
+                        <div class="founder-mark">
+                            <img src="assets/benba-logo.webp" alt="BenBa brand mark">
+                        </div>
+                        <div class="founder-copy">
+                            <h3>Founder-led. Practitioner-informed.</h3>
+                            <p>BenBa is led by Benil Kurusumuthu, whose 24+ years of technical leadership experience across engineering, manufacturing, EPC and procurement environments informs the way we approach technical roles and organisational requirements.</p>
+                            <p>That experience is applied at the start of an assignment: understanding the product, process, plant or project; separating essential capability from wish-list criteria; and agreeing what credible evidence should look like.</p>
+                            <p>AI-assisted research helps organise role requirements, explore relevant talent pools and prepare structured reports. Human reviewers remain responsible for technical assessment and recommendations.</p>
+                            <a class="btn btn-outline" href="#contact">
+                                Speak with BenBa <span>→</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <section class="section section-soft">
+                <div class="container">
+                    <div class="section-heading">
+                        <span class="eyebrow">A different recruitment discipline</span>
+                        <h2>Less CV volume. More relevant evidence.</h2>
+                        <p>We are not asking you to replace every existing recruitment partner. BenBa can begin with one difficult technical role where domain understanding and assessment quality matter.</p>
+                    </div>
+                    <div class="compare">
+                        <div class="panel legacy">
+                            <h3>Conventional CV-led approach</h3>
+                            <ul class="list">
+                                <li>Begins with job-title and keyword matching.</li>
+                                <li>Forwards profiles before the technical criteria are fully aligned.</li>
+                                <li>Leaves the hiring manager to identify gaps in experience.</li>
+                                <li>Reports activity mainly as CVs submitted and interviews arranged.</li>
+                                <li>Often closes its involvement at the joining stage.</li>
+                            </ul>
+                        </div>
+                        <div class="panel benba">
+                            <h3>BenBa's role-calibrated approach</h3>
+                            <ul class="list">
+                                <li>Clarifies the business purpose and actual work first.</li>
+                                <li>Agrees mandatory, desirable and disqualifying criteria.</li>
+                                <li>Uses TECH-FIT to document evidence, gaps and validation questions.</li>
+                                <li>Uses AI-assisted talent research with human technical review.</li>
+                                <li>Supports interviews, offer coordination and agreed 30/60/90-day follow-ups.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <section class="section" id="services">
+                <div class="container">
+                    <div class="section-heading">
+                        <span class="eyebrow">Services</span>
+                        <h2>Support for the hire in front of you—and the workforce ahead.</h2>
+                        <p>Engage BenBa for one critical vacancy or for a defined talent and HR advisory requirement. Scope, timeline and fees are agreed before work begins.</p>
+                    </div>
+                    <div class="grid-3">
+                        <article class="panel service-card">
+                            <div class="iconbox">01</div>
+                            <h3>Technical Recruitment</h3>
+                            <p>Permanent recruitment for shop-floor, technician, engineering, quality, manufacturing, maintenance and selected technology roles. Every submitted profile is screened against agreed must-have criteria.</p>
+                            <p>
+                                <strong>Typical roles:</strong> CNC/VMC, production, quality, design, maintenance, automation and project engineering.
+                            </p>
+                            <a class="small-link" href="#contact">Submit a recruitment mandate →</a>
+                        </article>
+                        <article class="panel service-card">
+                            <div class="iconbox">02</div>
+                            <h3>Retained Executive Search</h3>
+                            <p>Structured, confidential search for Plant Heads, Engineering Directors, Quality Leaders, Project Directors and senior operations professionals.</p>
+                            <p>
+                                <strong>Includes:</strong> Search brief, market mapping, longlist, shortlist, interview coordination and agreed reference checks with permission.
+                            </p>
+                            <a class="small-link" href="#contact">Discuss an executive search →</a>
+                        </article>
+                        <article class="panel service-card">
+                            <div class="iconbox">03</div>
+                            <h3>Technical Hiring Diagnostic</h3>
+                            <p>A focused review of one priority vacancy to clarify role requirements, map suitable talent pools and identify recruitment bottlenecks before a wider commitment.</p>
+                            <p>
+                                <strong>Typical duration:</strong> 7–10 working days after receipt of agreed inputs.
+                            </p>
+                            <a class="small-link" href="#diagnostic">Request the diagnostic →</a>
+                        </article>
+                        <article class="panel service-card">
+                            <div class="iconbox">04</div>
+                            <h3>Talent Intelligence</h3>
+                            <p>Role and skill mapping, target-employer research, talent-pool analysis and location or compensation observations where reliable information is available.</p>
+                            <p>
+                                <strong>Use it for:</strong> New plants, expansion, scarce skills and multi-role hiring plans.
+                            </p>
+                            <a class="small-link" href="#contact">Request talent mapping →</a>
+                        </article>
+                        <article class="panel service-card">
+                            <div class="iconbox">05</div>
+                            <h3>Retention Engineering</h3>
+                            <p>Examine critical-role attrition, onboarding, stay-interview themes, role clarity, manager practices and career pathways. Agree practical interventions and review progress.</p>
+                            <p>
+                                <strong>Approach:</strong> Evidence-led organisational diagnosis—not claims that AI can predict an individual's resignation.
+                            </p>
+                            <a class="small-link" href="#contact">Discuss retention challenges →</a>
+                        </article>
+                        <article class="panel service-card">
+                            <div class="iconbox">06</div>
+                            <h3>Organisational Design</h3>
+                            <p>Support for growing or changing organisations that need clearer structures, accountabilities, role definitions, spans of control, RACI and workforce plans.</p>
+                            <a class="small-link" href="#contact">Discuss organisation design →</a>
+                        </article>
+                        <article class="panel service-card">
+                            <div class="iconbox">07</div>
+                            <h3>Fractional CHRO</h3>
+                            <p>Defined, part-time strategic HR leadership for businesses that need senior guidance on workforce planning, talent, performance and people priorities.</p>
+                            <a class="small-link" href="#contact">Explore a CHRO engagement →</a>
+                        </article>
+                    </div>
+                    <p class="fineprint" style="margin-top:18px">All engagements are subject to a written scope, agreed capacity, timelines, payment milestones and applicable taxes. We do not promise candidate availability or hiring outcomes before validating the mandate.</p>
+                </div>
+            </section>
+            <section class="section section-soft" id="industries">
+                <div class="container">
+                    <div class="section-heading">
+                        <span class="eyebrow">Industries we understand</span>
+                        <h2>Technical hiring shaped around the operating environment.</h2>
+                        <p>We focus on industries where product, process, equipment, project phase and technical accountability affect whether a candidate can perform the role.</p>
+                    </div>
+                    <div class="industry-list">
+                        <div class="industry">
+                            <b>Automotive &amp; Components</b>
+                            <span>Production, CNC/VMC/HMC, quality, supplier quality, design, R &amp;D, testing and plant leadership.</span>
+                        </div>
+                        <div class="industry">
+                            <b>Engineering &amp; Industrial Manufacturing</b>
+                            <span>Mechanical, electrical, process, fabrication, foundry, machining, automation and operations.</span>
+                        </div>
+                        <div class="industry">
+                            <b>Oilfield Equipment &amp; Energy</b>
+                            <span>Wellhead and pressure equipment, materials, welding, manufacturing quality, testing, service and operations.</span>
+                        </div>
+                        <div class="industry">
+                            <b>EPC &amp; Project Execution</b>
+                            <span>Project engineering, procurement, planning, construction, QA/QC, commissioning and project controls.</span>
+                        </div>
+                        <div class="industry">
+                            <b>Software &amp; AI Talent</b>
+                            <span>Selected engineering software, embedded, data and AI roles where the mandate fits our capability.</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <section class="section" id="method">
+                <div class="container">
+                    <div class="section-heading">
+                        <span class="eyebrow">Our assessment framework</span>
+                        <h2>TECH-FIT: A structured way to examine role fit.</h2>
+                        <p>TECH-FIT is BenBa's working assessment framework. Criteria are tailored to each assignment; it is not an external certification or a guarantee of future performance.</p>
+                    </div>
+                    <div class="tech-grid">
+                        <div class="tech-item">
+                            <div class="tech-letter">T</div>
+                            <strong>Technical</strong>
+                            <p>Knowledge of equipment, processes, tools, standards, drawings and calculations relevant to the role.</p>
+                        </div>
+                        <div class="tech-item">
+                            <div class="tech-letter">E</div>
+                            <strong>Experience</strong>
+                            <p>Relevant products, plant types, project phases, scale and actual responsibility.</p>
+                        </div>
+                        <div class="tech-item">
+                            <div class="tech-letter">C</div>
+                            <strong>Competency</strong>
+                            <p>Ability to perform the work, supported by examples, practical questions or work samples where appropriate.</p>
+                        </div>
+                        <div class="tech-item">
+                            <div class="tech-letter">H</div>
+                            <strong>Human factors</strong>
+                            <p>Communication, collaboration, leadership and stakeholder management.</p>
+                        </div>
+                        <div class="tech-item">
+                            <div class="tech-letter">F</div>
+                            <strong>Functional fit</strong>
+                            <p>Daily responsibilities, decision rights, interfaces and expected deliverables.</p>
+                        </div>
+                        <div class="tech-item">
+                            <div class="tech-letter">I</div>
+                            <strong>Industry fit</strong>
+                            <p>Relevance of the operating environment—automotive, heavy equipment, EPC, oilfield or process industry.</p>
+                        </div>
+                        <div class="tech-item">
+                            <div class="tech-letter">T</div>
+                            <strong>Track record</strong>
+                            <p>Employment history, achievements and claims that can be checked through appropriate means.</p>
+                        </div>
+                        <div class="tech-item">
+                            <div class="tech-letter">AI + Human</div>
+                            <strong>Decision discipline</strong>
+                            <p>AI may assist research and organisation. A human reviewer owns material assessment and recommendations.</p>
+                        </div>
+                    </div>
+                    <p class="tech-note">A candidate report distinguishes what the candidate stated, what evidence was reviewed and what remains unverified. The hiring decision remains with the employer.</p>
+                </div>
+            </section>
+            <section class="section section-soft">
+                <div class="container">
+                    <div class="section-heading">
+                        <span class="eyebrow">Recruitment delivery</span>
+                        <h2>A clear process from vacancy brief to post-joining review.</h2>
+                        <p>Each mandate begins with agreed criteria and ends with a documented review of the outcome.</p>
+                    </div>
+                    <div class="steps">
+                        <div class="step">
+                            <div class="step-no">01</div>
+                            <h3>Client intake &amp; role calibration</h3>
+                            <p>Confirm business purpose, must-have skills, experience, compensation, location, shifts and interview process.</p>
+                        </div>
+                        <div class="step">
+                            <div class="step-no">02</div>
+                            <h3>Competency matrix</h3>
+                            <p>Agree mandatory, desirable and disqualifying criteria before sourcing starts.</p>
+                        </div>
+                        <div class="step">
+                            <div class="step-no">03</div>
+                            <h3>Talent mapping &amp; sourcing</h3>
+                            <p>Identify relevant talent pools and use appropriate, legitimate sourcing channels.</p>
+                        </div>
+                        <div class="step">
+                            <div class="step-no">04</div>
+                            <h3>Screening &amp; validation</h3>
+                            <p>Conduct structured human screening and record evidence, gaps and questions.</p>
+                        </div>
+                        <div class="step">
+                            <div class="step-no">05</div>
+                            <h3>Shortlist presentation</h3>
+                            <p>Share concise role-fit summaries, competency evidence, gaps and candidate availability.</p>
+                        </div>
+                        <div class="step">
+                            <div class="step-no">06</div>
+                            <h3>Interview &amp; offer support</h3>
+                            <p>Coordinate interviews, feedback, candidate communication and offer process.</p>
+                        </div>
+                        <div class="step">
+                            <div class="step-no">07</div>
+                            <h3>Post-placement review</h3>
+                            <p>Agree joining and 30/60/90-day checkpoints and record outcomes where feedback is available.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <section class="section" id="diagnostic">
+                <div class="container">
+                    <div class="cta-band">
+                        <div>
+                            <h2>Start with one difficult technical vacancy.</h2>
+                            <p>Our Technical Hiring Diagnostic reviews one priority role, clarifies its competency requirements and maps relevant talent pools. Proposed launch fee: ₹19,500–₹29,500 per role, subject to a written scope.</p>
+                        </div>
+                        <a class="btn btn-white" href="#contact">
+                            Request the Diagnostic <span>→</span>
+                        </a>
+                    </div>
+                    <p class="fineprint" style="margin-top:12px">The diagnostic fee may be credited in full against an agreed qualifying recruitment mandate signed within 30 days of the report, as stated in the accepted proposal. The credit is not automatic and is subject to the written terms.</p>
+                </div>
+            </section>
+            <section class="section section-soft" id="faq">
+                <div class="container">
+                    <div class="section-heading">
+                        <span class="eyebrow">Frequently asked questions</span>
+                        <h2>Practical answers before we begin.</h2>
+                        <p>If your requirement is unusual or confidential, contact us and we can discuss the appropriate engagement model.</p>
+                    </div>
+                    <div class="faq">
+                        <details>
+                            <summary>We already have recruitment vendors. Why add BenBa?</summary>
+                            <p>You do not need to replace existing partners. BenBa can be considered for selected difficult technical roles where the hiring team wants deeper role calibration, documented competency evidence and a focused shortlist. We suggest starting with one role and reviewing the experience.</p>
+                        </details>
+                        <details>
+                            <summary>How do you screen technical candidates?</summary>
+                            <p>We agree a role-specific competency matrix before sourcing. Screening covers relevant technical knowledge, project or plant exposure, practical competency, functional fit, industry context and track record. AI-assisted tools may help organise information; a human reviewer validates the assessment and records unknowns.</p>
+                        </details>
+                        <details>
+                            <summary>How quickly will we receive a shortlist?</summary>
+                            <p>For a suitable mandate, our planning target is an initial shortlist within 5–7 working days after the brief and criteria are approved. Scarce skills, location, compensation, notice periods and market availability can change the timeline. We confirm a realistic schedule during intake.</p>
+                        </details>
+                        <details>
+                            <summary>Do you guarantee a candidate will stay?</summary>
+                            <p>No responsible recruiter can guarantee an individual's future decision. We can improve role clarity, assess fit, support expectation-setting and conduct agreed 30/60/90-day follow-ups. Any replacement arrangement is defined in the signed recruitment agreement and is subject to its conditions.</p>
+                        </details>
+                        <details>
+                            <summary>How does the diagnostic fee credit work?</summary>
+                            <p>The proposed diagnostic fee is ₹19,500–₹29,500 for one role. If the client signs a qualifying recruitment mandate within 30 days after receiving the diagnostic report, the fee can be credited in full against the agreed recruitment fee. The proposal will define eligibility, scope and payment terms.</p>
+                        </details>
+                        <details>
+                            <summary>Do you work on contingency and retained models?</summary>
+                            <p>Yes. Standard and specialist permanent recruitment can be offered on an agreed contingency basis. Senior confidential leadership appointments are generally better suited to retained search with defined start, shortlist and appointment milestones.</p>
+                        </details>
+                        <details>
+                            <summary>Do you handle bulk hiring?</summary>
+                            <p>We can assess bulk requirements after reviewing headcount, job families, locations, shifts, compensation, joining schedule and available candidate supply. We will propose a phased plan rather than promise a volume before validating feasibility.</p>
+                        </details>
+                        <details>
+                            <summary>How do you handle candidate information and fair hiring?</summary>
+                            <p>Candidate information is used for defined recruitment purposes, and identifiable profiles are shared with clients only through an appropriate permission process. Access should be limited to authorised stakeholders, records handled securely and retained/deleted under the applicable process. AI does not make final employment decisions, and discriminatory criteria are not used.</p>
+                        </details>
+                        <details>
+                            <summary>Can you support organisations beyond recruitment?</summary>
+                            <p>Yes. Depending on the requirement, BenBa can scope talent intelligence, retention engineering, organisational design and Fractional CHRO support. Each engagement has defined deliverables, capacity, fees and reporting arrangements.</p>
+                        </details>
+                    </div>
+                </div>
+            </section>
+            <section class="section" id="contact">
+                <div class="container">
+                    <div class="section-heading">
+                        <span class="eyebrow">Contact BenBa</span>
+                        <h2>Tell us about the role or people challenge.</h2>
+                        <p>Share a few details. We will review the requirement and respond using the contact information you provide.</p>
+                    </div>
+                    <div class="contact-grid">
+                        <div class="contact-panel">
+                            <h3>Let's discuss your hiring requirement.</h3>
+                            <p>For a difficult technical vacancy, executive search or a broader HR advisory need, start with a short conversation.</p>
+                            <div class="contact-item">
+                                <div>✉</div>
+                                <div>
+                                    <b>Email</b>
+                                    <a href="mailto:info@bcsltd.in">info@bcsltd.in</a>
+                                </div>
+                            </div>
+                            <div class="contact-item">
+                                <div>☎</div>
+                                <div>
+                                    <b>Phone / WhatsApp</b>
+                                    <a href="tel:+919042122970">+91 90421 22970</a>
+                                </div>
+                            </div>
+                            <div class="contact-item">
+                                <div>⌖</div>
+                                <div>
+                                    <b>Registered office</b>1st Floor, Shop No. 6A/9, VIP Nagar,<br>CBE Main Rd, Mettupalayam,<br>Coimbatore – 641301, Tamil Nadu, India.
+                                </div>
+                            </div>
+                            <a class="btn btn-white" href="https://wa.me/919042122970?text=Hello%20BenBa%20team%2C%20I%20would%20like%20to%20discuss%20a%20technical%20hiring%20requirement." target="_blank" rel="noopener">Message us on WhatsApp</a>
+                        </div>
+                        <div class="form-panel">
+                            <h3>Send an enquiry</h3>
+                            <p style="font-size:12px">Fields marked * are required. Please do not include candidate CVs or sensitive personal information in this form.</p>
+                            <form id="enquiryForm" method="post" target="benbaResponseFrame" action="" novalidate>
+                                <div class="honeypot" aria-hidden="true">
+                                    <label for="website">Leave this field empty</label>
+                                    <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+                                </div>
+                                <div class="form-grid">
+                                    <div class="field">
+                                        <label for="fullName">Full Name *</label>
+                                        <input id="fullName" name="fullName" required maxlength="100" autocomplete="name" placeholder="Your name">
+                                    </div>
+                                    <div class="field">
+                                        <label for="workEmail">Work Email *</label>
+                                        <input id="workEmail" name="workEmail" type="email" required maxlength="150" autocomplete="email" placeholder="name@company.com">
+                                    </div>
+                                    <div class="field">
+                                        <label for="companyName">Company Name *</label>
+                                        <input id="companyName" name="companyName" required maxlength="150" autocomplete="organization" placeholder="Company name">
+                                    </div>
+                                    <div class="field">
+                                        <label for="designation">Designation *</label>
+                                        <input id="designation" name="designation" required maxlength="100" placeholder="Plant Head / HR Head / Director">
+                                    </div>
+                                    <div class="field">
+                                        <label for="phone">Phone / WhatsApp Number *</label>
+                                        <input id="phone" name="phone" type="tel" required maxlength="25" autocomplete="tel" placeholder="+91">
+                                    </div>
+                                    <div class="field">
+                                        <label for="industry">Industry *</label>
+                                        <select id="industry" name="industry" required>
+                                            <option value="">Select industry</option>
+                                            <option>Automotive &amp; Components</option>
+                                            <option>Engineering &amp; Industrial Manufacturing</option>
+                                            <option>Oilfield Equipment &amp; Energy</option>
+                                            <option>EPC &amp; Project Execution</option>
+                                            <option>Software &amp; AI Talent</option>
+                                            <option>Other</option>
+                                        </select>
+                                    </div>
+                                    <div class="field full">
+                                        <label for="service">Service Required *</label>
+                                        <select id="service" name="service" required>
+                                            <option value="">Select a service</option>
+                                            <option>Technical Recruitment – Standard</option>
+                                            <option>Technical Recruitment – Specialist</option>
+                                            <option>Senior Management Recruitment</option>
+                                            <option>Retained Executive Search</option>
+                                            <option>Technical Hiring Diagnostic</option>
+                                            <option>Talent Intelligence</option>
+                                            <option>Retention Engineering</option>
+                                            <option>Organisational Design</option>
+                                            <option>Fractional CHRO</option>
+                                            <option>Not sure – discuss with BenBa</option>
+                                        </select>
+                                    </div>
+                                    <div class="field full">
+                                        <label for="summary">Requirement Summary *</label>
+                                        <textarea id="summary" name="requirementSummary" required maxlength="4000" placeholder="Tell us about the role, number of vacancies, location, required experience or HR challenge."></textarea>
+                                    </div>
+                                </div>
+                                <label class="consent">
+                                    <input type="checkbox" id="consent" name="consent" value="yes" required>
+                                    <span>
+                                        I agree that BenBa Consultancy Services may use the details I submit to respond to this business enquiry. I have read the <a href="#privacy" style="color:#1749b5;text-decoration:underline">Privacy &amp; Fair Hiring summary</a>.
+                                    </span>
+                                </label>
+                                <button class="btn btn-primary" id="submitBtn" type="submit">
+                                    Send Enquiry <span>→</span>
+                                </button>
+                                <p class="form-status" id="formStatus" role="status" aria-live="polite"></p>
+                                <p class="fineprint">Form submissions are intended to be recorded in a Google Sheet and notify info@bcsltd.in after the Google Apps Script endpoint is configured. Until setup is complete, use email or WhatsApp.</p>
+                            </form>
+                            <iframe name="benbaResponseFrame" id="benbaResponseFrame" title="Enquiry submission response" style="width:0;height:0;border:0;position:absolute;left:-9999px" aria-hidden="true"></iframe>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+        <section class="section section-soft" id="privacy">
+            <div class="container">
+                <div class="section-heading">
+                    <span class="eyebrow">Trust &amp; fair hiring</span>
+                    <h2>Candidate information deserves careful handling.</h2>
+                    <p>This is a concise website privacy summary, not a substitute for a complete legal privacy notice. It should be reviewed and approved by BenBa's legal adviser before public launch.</p>
+                </div>
+                <div class="grid-3">
+                    <div class="panel">
+                        <div class="iconbox">01</div>
+                        <h3>Purpose and minimisation</h3>
+                        <p>Website enquiry details are collected to respond to business enquiries and assess whether BenBa can provide the requested service. Do not submit candidate CVs or sensitive personal information through the enquiry form.</p>
+                    </div>
+                    <div class="panel">
+                        <div class="iconbox">02</div>
+                        <h3>Access and sharing</h3>
+                        <p>Enquiry information should be accessible only to authorised BenBa personnel and service providers who need it to respond. Candidate profiles are shared with prospective employers only through an appropriate permission process.</p>
+                    </div>
+                    <div class="panel">
+                        <div class="iconbox">03</div>
+                        <h3>Retention and requests</h3>
+                        <p>Records should be retained only for a documented business or legal purpose and securely deleted or anonymised when no longer required. For a data request, correction or deletion enquiry, contact info@bcsltd.in.</p>
+                    </div>
+                </div>
+                <p class="fineprint" style="margin-top:16px">Fair hiring: BenBa does not use protected characteristics as screening criteria. AI-assisted analysis is subject to human review; AI scores do not make final employment decisions. The final hiring decision remains with the employer.</p>
+            </div>
+        </section>
+        <footer class="footer" id="footer">
+            <div class="container">
+                <div class="footer-grid">
+                    <div>
+                        <a class="brand" href="#home">
+                            <img src="assets/benba-logo.webp" alt="BenBa logo">
+                            <span class="brand-copy">
+                                <strong style="color:#fff">BenBa TalentFit</strong>
+                                <span style="color:#b8c9e5">A BenBa Consultancy Services brand</span>
+                            </span>
+                        </a>
+                        <p style="margin-top:17px;max-width:360px">Engineering Talent. Intelligent Hiring. Organisational Excellence.</p>
+                        <p>Building engineering teams that perform—not just positions that get filled.</p>
+                    </div>
+                    <div>
+                        <h3>Quick Links</h3>
+                        <div class="footer-links">
+                            <a href="#home">Home</a>
+                            <a href="#about">About Us</a>
+                            <a href="#services">Services</a>
+                            <a href="#industries">Industries</a>
+                            <a href="#method">TECH-FIT</a>
+                            <a href="#faq">FAQ</a>
+                            <a href="#privacy">Privacy &amp; Fair Hiring</a>
+                            <a href="#contact">Contact Us</a>
+                        </div>
+                    </div>
+                    <div>
+                        <h3>Contact</h3>
+                        <p>Have questions? Reach out anytime.</p>
+                        <p>
+                            <a href="mailto:info@bcsltd.in">info@bcsltd.in</a>
+                            <br>
+                            <a href="tel:+919042122970">+91 90421 22970</a>
+                            <br>
+                            <a href="https://www.bcsltd.in/">www.bcsltd.in</a>
+                        </p>
+                        <p>Coimbatore, Tamil Nadu, India.</p>
+                    </div>
+                </div>
+                <p class="trust-note">
+                    <strong>Company details:</strong> BenBa Consultancy Services Private Limited · CIN: U85499TZ2026PTC040994 · GSTIN: 33AAPCB1947B1ZX. Candidate information is handled for defined recruitment purposes, access is restricted to authorised stakeholders, and AI-assisted assessment remains subject to human review. BenBa is committed to privacy-conscious and fair hiring practices. The TECH-FIT framework is a proprietary working methodology, not an external accreditation.
+                </p>
+                <div class="legal">
+                    <span>
+                        © <span id="year">2026</span> BenBa Consultancy Services Private Limited. All rights reserved.
+                    </span>
+                    <span>Registered Office: Mettupalayam, Coimbatore, Tamil Nadu, India.</span>
+                </div>
+            </div>
+        </footer>
+        <a class="whatsapp" href="https://wa.me/919042122970?text=Hello%20BenBa%20team%2C%20I%20would%20like%20to%20discuss%20a%20technical%20hiring%20requirement." target="_blank" rel="noopener" aria-label="Chat with BenBa on WhatsApp">
+            <svg class="wa-icon" viewBox="0 0 32 32" aria-hidden="true" fill="currentColor">
+                <path d="M16.02 3.2A12.68 12.68 0 0 0 5.1 22.32L3.4 28.5l6.33-1.66A12.72 12.72 0 1 0 16.02 3.2Zm0 23.16a10.4 10.4 0 0 1-5.3-1.45l-.38-.23-3.76.98 1.01-3.66-.25-.38a10.42 10.42 0 1 1 8.68 4.74Zm5.72-7.8c-.31-.16-1.83-.9-2.11-1.01-.28-.1-.49-.16-.69.16-.2.31-.8 1.01-.98 1.22-.18.2-.36.23-.67.08-.31-.16-1.3-.48-2.47-1.52-.91-.81-1.53-1.81-1.71-2.12-.18-.31-.02-.48.14-.63.14-.14.31-.36.46-.54.16-.18.21-.31.31-.52.1-.2.05-.39-.03-.54-.08-.16-.69-1.67-.95-2.29-.25-.6-.5-.52-.69-.53l-.59-.01c-.2 0-.54.08-.82.39-.28.31-1.08 1.06-1.08 2.58s1.1 2.99 1.26 3.19c.15.2 2.17 3.31 5.25 4.64.73.31 1.3.5 1.74.63.73.23 1.4.2 1.93.12.59-.09 1.83-.75 2.09-1.47.26-.73.26-1.35.18-1.47-.08-.13-.28-.2-.59-.36Z"/>
+            </svg>
+            <span class="wa-text">Chat on WhatsApp</span>
+        </a>
+        <div class="mobile-cta">
+            <a class="btn btn-primary" href="#contact">Book a Discovery Call →</a>
+        </div>
+        <script>
+            // Mobile navigation
+            const menuBtn = document.getElementById('menuBtn');
+            const navLinks = document.getElementById('navLinks');
+            menuBtn.addEventListener('click', () => {
+                const open = navLinks.classList.toggle('open');
+                menuBtn.setAttribute('aria-expanded', String(open));
+                menuBtn.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+                menuBtn.textContent = open ? '×' : '☰';
+            }
+            );
+            navLinks.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
+                navLinks.classList.remove('open');
+                menuBtn.setAttribute('aria-expanded', 'false');
+                menuBtn.textContent = '☰';
+            }
+            ));
+            document.getElementById('year').textContent = new Date().getFullYear();
+
+            // Google Apps Script endpoint. Paste the deployed /exec URL here after setup.
+            const GOOGLE_APPS_SCRIPT_URL = 'PASTE_YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE';
+            const form = document.getElementById('enquiryForm');
+            const statusEl = document.getElementById('formStatus');
+            const submitBtn = document.getElementById('submitBtn');
+            const responseFrame = document.getElementById('benbaResponseFrame');
+            let pendingSubmission = false;
+
+            form.addEventListener('submit', (event) => {
+                event.preventDefault();
+                statusEl.textContent = '';
+                if (!form.reportValidity())
+                    return;
+                if (GOOGLE_APPS_SCRIPT_URL.indexOf('https://script.google.com/macros/s/') !== 0 || !GOOGLE_APPS_SCRIPT_URL.endsWith('/exec')) {
+                    statusEl.textContent = 'The enquiry form is not connected yet. Please email info@bcsltd.in or contact us on WhatsApp. See README.md for Google Sheets setup.';
+                    statusEl.style.color = '#b45309';
+                    return;
+                }
+                if (pendingSubmission)
+                    return;
+                pendingSubmission = true;
+                submitBtn.disabled = true;
+                submitBtn.style.opacity = '.7';
+                statusEl.textContent = 'Sending your enquiry…';
+                statusEl.style.color = '#52627a';
+                form.action = GOOGLE_APPS_SCRIPT_URL;
+                // Native POST to a hidden iframe avoids browser CORS preflight for this Apps Script form pattern.
+                form.submit();
+                window.setTimeout( () => {
+                    if (pendingSubmission) {
+                        pendingSubmission = false;
+                        submitBtn.disabled = false;
+                        submitBtn.style.opacity = '1';
+                        statusEl.textContent = 'We could not confirm the submission. Please email info@bcsltd.in or retry shortly.';
+                        statusEl.style.color = '#b45309';
+                    }
+                }
+                , 20000);
+            }
+            );
+
+            window.addEventListener('message', (event) => {
+                if (event.source !== responseFrame.contentWindow || !event.data || event.data.type !== 'BENBA_FORM_RESULT')
+                    return;
+                pendingSubmission = false;
+                submitBtn.disabled = false;
+                submitBtn.style.opacity = '1';
+                if (event.data.ok) {
+                    statusEl.textContent = 'Thank you. Your enquiry has been recorded. The BenBa team will review it and contact you.';
+                    statusEl.style.color = '#16875d';
+                    form.reset();
+                } else {
+                    statusEl.textContent = event.data.message || 'We could not submit your enquiry. Please email info@bcsltd.in.';
+                    statusEl.style.color = '#b45309';
+                }
+            }
+            );
+        </script>
+    </body>
+</html>
