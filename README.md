@@ -166,6 +166,8 @@ Run at least these tests using non-sensitive sample data:
 - **Founder biography:** Replace or expand only with verified details approved for publication.
 - **Services and industries:** Edit the relevant cards and the `ALLOWED_SERVICES` / `ALLOWED_INDUSTRIES` arrays in `Code.gs` together if dropdown options change.
 - **Brand:** Replace `assets/benba-logo.webp` with an optimised version of the approved logo, retaining the filename or updating the HTML paths.
+- <a Class="brand" href="#home">
+- <img src="assets/benba-logo.webp"(https://github.com/benil223-lang/bcsltd/blob/69aa2211db2644ffa57f778dfd7d79a8898104ad/benba-logo.webp)
 
 ## 10. Security, privacy and compliance checklist
 
